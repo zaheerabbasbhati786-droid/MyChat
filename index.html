@@ -1,0 +1,143 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universal AI Chat</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  body { margin:0; }
+</style>
+</head>
+<body class="bg-gray-100 text-gray-900"><div id="loading" class="p-4 text-center">Loading App...</div><div id="app" class="hidden min-h-screen flex">  <!-- Sidebar -->  <div id="sidebar" class="w-64 bg-white border-r p-3 flex flex-col">
+    <button id="newChat" class="bg-blue-500 text-white p-2 rounded mb-3">+ New Chat</button>
+    <div id="chatList" class="flex-1 overflow-y-auto"></div>
+  </div>  <!-- Main -->  <div class="flex-1 flex flex-col"><!-- Top bar -->
+<div class="p-2 border-b flex justify-between">
+  <button id="toggleSidebar">☰</button>
+  <div>
+    <button id="settingsBtn">⚙️</button>
+    <button id="darkToggle">🌙</button>
+  </div>
+</div>
+
+<!-- Messages -->
+<div id="messages" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+
+<!-- Input -->
+<div class="p-3 border-t bg-white sticky bottom-0">
+  <div class="flex gap-2">
+    <input id="input" class="flex-1 border p-2 rounded" placeholder="Type...">
+    <button id="send" class="bg-blue-500 text-white px-4 rounded">Send</button>
+  </div>
+</div>
+
+  </div>
+</div><!-- Settings Modal --><div id="modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center">
+  <div class="bg-white p-4 rounded w-80">
+    <h2 class="text-lg mb-2">Settings</h2>
+    <input id="apiKey" type="password" placeholder="API Key" class="w-full border p-2 mb-2">
+    <input id="model" placeholder="Model" class="w-full border p-2 mb-2" value="deepseek/deepseek-r1:free">
+    <button id="saveSettings" class="bg-blue-500 text-white w-full p-2 rounded">Save</button>
+  </div>
+</div><script>
+const loading = document.getElementById('loading');
+const app = document.getElementById('app');
+
+let chats = JSON.parse(localStorage.getItem('chats') || '[]');
+let currentChat = null;
+
+function save() {
+  localStorage.setItem('chats', JSON.stringify(chats));
+}
+
+function renderChats() {
+  const list = document.getElementById('chatList');
+  list.innerHTML = '';
+  chats.forEach((c, i) => {
+    const div = document.createElement('div');
+    div.className = 'p-2 border mb-1 cursor-pointer';
+    div.innerText = c.name;
+    div.onclick = () => { currentChat = i; renderMessages(); };
+    list.appendChild(div);
+  });
+}
+
+function renderMessages() {
+  const box = document.getElementById('messages');
+  box.innerHTML = '';
+  if (currentChat === null) return;
+  chats[currentChat].messages.forEach(m => {
+    const div = document.createElement('div');
+    div.className = m.role === 'user' ? 'text-right' : 'text-left';
+    div.innerHTML = marked.parse(m.content);
+    box.appendChild(div);
+  });
+}
+
+async function sendMessage() {
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  if (currentChat === null) {
+    chats.push({ name: 'Chat ' + (chats.length+1), messages: [] });
+    currentChat = chats.length - 1;
+  }
+
+  chats[currentChat].messages.push({ role: 'user', content: text });
+  input.value = '';
+  renderMessages();
+
+  const apiKey = localStorage.getItem('apiKey');
+  const model = localStorage.getItem('model') || 'deepseek/deepseek-r1:free';
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model,
+      messages: chats[currentChat].messages
+    })
+  });
+
+  const data = await res.json();
+  const reply = data.choices?.[0]?.message?.content || 'Error';
+
+  chats[currentChat].messages.push({ role: 'assistant', content: reply });
+  save();
+  renderMessages();
+}
+
+// UI Events
+
+document.getElementById('send').onclick = sendMessage;
+document.getElementById('newChat').onclick = () => {
+  currentChat = null;
+};
+
+document.getElementById('settingsBtn').onclick = () => {
+  document.getElementById('modal').classList.remove('hidden');
+};
+
+document.getElementById('saveSettings').onclick = () => {
+  localStorage.setItem('apiKey', document.getElementById('apiKey').value);
+  localStorage.setItem('model', document.getElementById('model').value);
+  document.getElementById('modal').classList.add('hidden');
+};
+
+document.getElementById('darkToggle').onclick = () => {
+  document.body.classList.toggle('bg-gray-900');
+  document.body.classList.toggle('text-white');
+};
+
+// Init
+renderChats();
+renderMessages();
+loading.style.display = 'none';
+app.classList.remove('hidden');
+</script></body>
+                                          </html>
